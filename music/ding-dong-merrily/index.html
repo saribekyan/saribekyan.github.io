@@ -154,6 +154,7 @@ footer a{color:var(--accent)}
     <label class="ctl">Tempo <input id="tempo" type="range" min="50" max="160" step="2" value="100"><span class="tempo-val" id="tempoVal">100</span></label>
     <label class="ctl"><input id="showPiano" type="checkbox"> Show piano part</label>
     <label class="ctl"><input id="loop" type="checkbox"> Loop</label>
+    <label class="ctl"><input id="metro" type="checkbox"> Metronome</label>
     <div class="karaoke" aria-live="off"><span class="k-label" id="kLabel"></span><span class="k-line" id="kLine"><span class="k-hint">Press Play, or tap a note to start from there.</span></span></div>
   </div>
 </div>
@@ -211,7 +212,7 @@ footer a{color:var(--accent)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
-<script src="/audio/sampler.js?v=2"></script>
+<script src="/audio/sampler.js?v=3"></script>
 <script>
 (function(){
   // the score with the piano staves added under the tune (right hand: alto; left hand: tenor and bass)
@@ -408,6 +409,7 @@ w: _ _ _ _ _ _ ri-_ a, Ho-san-na in ex-cel-sis!
     if(!mix) return;
     Sampler.setLevel(ctx,mix.voice,hearVoice.checked ? +voiceVol.value : 0);
     Sampler.setLevel(ctx,mix.piano,hearPiano.checked ? +pianoVol.value : 0);
+    Sampler.setLevel(ctx,mix.click,$('metro').checked ? 0.5 : 0);
   }
   const shift=()=>parseInt(keySel.value,10)-(voiceSel.value==='low'?12:0);
 
@@ -481,6 +483,10 @@ w: _ _ _ _ _ _ ri-_ a, Ho-san-na in ex-cel-sis!
       events.push(Object.assign({k, start:t, end:t+d}, seq[k]));
       t+=d;
     }
+    // metronome (muted unless ticked): a click on every beat, counted from the start of the sequence
+    let pos=(into||0); for(let k=0;k<fromK;k++) pos+=base[seq[k].i].beats;
+    let total=pos-(into||0); for(let k=fromK;k<seq.length;k++) total+=base[seq[k].i].beats;
+    for(let b=Math.ceil(pos-1e-6); b<total; b++){ const at=begin+(b-pos)*spb; const o=Sampler.click(ctx,mix.click,at,b%4===0); voices.push(o); }
     playing=true; playBtn.textContent='Stop';
     tick();
   }
@@ -568,6 +574,8 @@ w: _ _ _ _ _ _ ri-_ a, Ho-san-na in ex-cel-sis!
   if(svv!==null) voiceVol.value=svv; if(spv!==null) pianoVol.value=spv;
   const onHear=()=>{ setLevels(); store.set('hearVoice',hearVoice.checked?'1':'0'); store.set('hearPiano',hearPiano.checked?'1':'0'); store.set('voiceVol',voiceVol.value); store.set('pianoVol',pianoVol.value); };
   [hearVoice,hearPiano].forEach(el=>el.addEventListener('change',onHear));
+  $('metro').checked = store.get('metro')==='1';
+  $('metro').addEventListener('change',()=>{ store.set('metro',$('metro').checked?'1':'0'); setLevels(); });   // live, like the Hear boxes
   [voiceVol,pianoVol].forEach(el=>{ el.addEventListener('input',setLevels); el.addEventListener('change',onHear); });
   tempo.addEventListener('input',()=>{ tempoVal.textContent=tempo.value; });
 

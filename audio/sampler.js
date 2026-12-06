@@ -81,11 +81,21 @@
   // synthVoice/synthPiano are softened inputs for the old synthesized sound (used if recordings fail to load).
   function mixer(ctx){
     const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.ratio.value = 12; lim.connect(ctx.destination);
-    const voice = ctx.createGain(), piano = ctx.createGain(); voice.connect(lim); piano.connect(lim);
+    const voice = ctx.createGain(), piano = ctx.createGain(), click = ctx.createGain(); voice.connect(lim); piano.connect(lim); click.connect(lim);
     const soft = dest => { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3000; f.connect(dest); return f; };
-    return { voice, piano, synthVoice: soft(voice), synthPiano: soft(piano) };
+    return { voice, piano, click, synthVoice: soft(voice), synthPiano: soft(piano) };
+  }
+  // a short woodblock-like tick for the metronome; the first beat of a bar is higher
+  function click(ctx, dest, when, accent){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle'; o.frequency.value = accent ? 1760 : 1175;
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(accent ? 0.9 : 0.6, when + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, when + 0.06);
+    o.connect(g); g.connect(dest); o.start(when); o.stop(when + 0.07);
+    return o;
   }
   function setLevel(ctx, bus, value){ bus.gain.setTargetAtTime(value, ctx.currentTime, 0.03); }
 
-  window.Sampler = { INSTRUMENTS, load, ready, play, mixer, setLevel };
+  window.Sampler = { INSTRUMENTS, load, ready, play, mixer, setLevel, click };
 })();

@@ -145,6 +145,7 @@ footer a{color:var(--accent)}
     <label class="ctl">Tempo <input id="tempo" type="range" min="40" max="96" step="2" value="66"><span class="tempo-val" id="tempoVal">66</span></label>
     <label class="ctl"><input id="showPiano" type="checkbox"> Show piano part</label>
     <label class="ctl"><input id="loop" type="checkbox"> Loop</label>
+    <label class="ctl"><input id="metro" type="checkbox"> Metronome</label>
     <div class="karaoke" aria-live="off"><span class="k-label" id="kLabel"></span><span class="k-line" id="kLine"><span class="k-hint">Press Play, or tap a note to start from there.</span></span></div>
   </div>
 </div>
@@ -192,7 +193,7 @@ footer a{color:var(--accent)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/abcjs@6.4.4/dist/abcjs-basic-min.js"></script>
-<script src="/audio/sampler.js?v=2"></script>
+<script src="/audio/sampler.js?v=3"></script>
 <script>
 (function(){
 // ---- Ave Maria score data + ABC generator (shared by page and tests) ----
@@ -408,7 +409,7 @@ function buildAbc(lowVoice, withPiano){
     return ctx;
   }
   const hz=m=>440*Math.pow(2,(m-69)/12);
-  let live=[];
+  let live=[], mBeat=0;
   function track(nodes,end){ live.push({nodes,end}); if(live.length>300){ const now=ctx.currentTime; live=live.filter(v=>v.end>now); } }
   function synthVoice(midi,start,dur,vol){
     const o=ctx.createOscillator(), o2=ctx.createOscillator(), g=ctx.createGain(), g2=ctx.createGain();
@@ -458,6 +459,7 @@ function buildAbc(lowVoice, withPiano){
     if(!mix) return;
     Sampler.setLevel(ctx,mix.voice,hearVoice.checked ? +voiceVol.value : 0);
     Sampler.setLevel(ctx,mix.piano,hearPiano.checked ? +pianoVol.value : 0);
+    Sampler.setLevel(ctx,mix.click,$('metro').checked ? 0.5 : 0);
   }
   const melodyShift=()=>semis()-(voiceSel.value==='low'?12:0);
 
@@ -528,7 +530,7 @@ function buildAbc(lowVoice, withPiano){
   function play(from,to,loopFrom){
     if(!whenLoaded(()=>play(from,to,loopFrom))) return;
     audio(); silence(); clearInterval(timer); cancelAnimationFrame(raf); clearMarks();
-    range=[loopFrom==null?from:loopFrom, to]; ev=buildEvents(from,to); idx=0;
+    range=[loopFrom==null?from:loopFrom, to]; ev=buildEvents(from,to); idx=0; mBeat=Math.ceil(from-1e-6);
     spb=60/parseInt(tempo.value,10); t0=ctx.currentTime+(loopFrom==null?0.15:0.05)-from*spb;
     playing=true; playBtn.textContent='Stop';
     schedule(); timer=setInterval(schedule,40); tick();
@@ -541,6 +543,7 @@ function buildAbc(lowVoice, withPiano){
       if(e.kind==='p') pianoTone(e.m,at,e.hold*spb,e.v); else voiceTone(e.m,at,e.beats*spb*0.96);
       idx++;
     }
+    for(; mBeat<range[1] && t0+mBeat*spb<=horizon; mBeat++){ const at=t0+mBeat*spb; track([Sampler.click(ctx,mix.click,at,mBeat%4===0)],at+0.07); }   // metronome (muted unless ticked)
   }
   function stop(){
     if(!playing && curV<0 && curRH<0) { return; }
@@ -622,6 +625,8 @@ function buildAbc(lowVoice, withPiano){
   if(svv!==null) voiceVol.value=svv; if(spv!==null) pianoVol.value=spv;
   const onHear=()=>{ setLevels(); store.set('hearVoice',hearVoice.checked?'1':'0'); store.set('hearPiano',hearPiano.checked?'1':'0'); store.set('voiceVol',voiceVol.value); store.set('pianoVol',pianoVol.value); };
   [hearVoice,hearPiano].forEach(el=>el.addEventListener('change',onHear));
+  $('metro').checked = store.get('metro')==='1';
+  $('metro').addEventListener('change',()=>{ store.set('metro',$('metro').checked?'1':'0'); setLevels(); });   // live, like the Hear boxes
   [voiceVol,pianoVol].forEach(el=>{ el.addEventListener('input',setLevels); el.addEventListener('change',onHear); });
   sectionSel.addEventListener('change',()=>{ if(playing){ const r=sectionRange(); play(r[0],r[1]); } });
   tempo.addEventListener('input',()=>{ tempoVal.textContent=tempo.value; });
