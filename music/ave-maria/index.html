@@ -88,19 +88,20 @@ footer a{color:var(--accent)}
 }
 @media (prefers-reduced-motion: reduce){ .k-line .s{transition:none} }
 .print-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:14px 2px 0;color:var(--muted);font-size:0.95rem}
-#print{position:absolute;left:-10000px;top:0;width:680px}   /* off-screen but laid out, so the score can be measured */
+/* the print copy: kept off-screen but fully laid out (same styles as on paper), so its page breaks can be measured */
+#print{position:absolute;left:-10000px;top:0;width:190mm;padding-top:10mm;font-family:"EB Garamond",Georgia,serif;color:#1E2328;background:#fff}
+#print h1{font-weight:500;font-size:26pt;margin:0;text-align:center}
+#print .p-sub{text-align:center;font-style:italic;color:#555;margin:2px 0 4px;font-size:11pt}
+#print .p-credit{text-align:center;color:#666;font-size:9pt;margin:0 0 10px}
+#print svg{display:block;width:100% !important;height:auto !important}
+#pScore>div{break-inside:avoid;height:auto !important}
+#pScore{height:auto !important;overflow:visible !important}   /* abcjs fixes the heights before the svgs are scaled and the gaps added */
 @media print{
   @page{size:A4;margin:14mm 10mm 12mm}
   html,body{background:#fff !important;color:#1E2328 !important;margin:0 !important;padding:0 !important;width:auto !important}
   :root{padding:0 !important}
   body>*:not(#print){display:none !important}
-  #print{position:static;width:190mm;margin:0 auto;padding-top:10mm;display:block;font-family:"EB Garamond",Georgia,serif;color:#1E2328}
-  #print h1{font-weight:500;font-size:26pt;margin:0;text-align:center}
-  #print .p-sub{text-align:center;font-style:italic;color:#555;margin:2px 0 4px;font-size:11pt}
-  #print .p-credit{text-align:center;color:#666;font-size:9pt;margin:0 0 10px}
-  #print svg{display:block;width:100% !important;height:auto !important}
-  #pScore>div{break-inside:avoid;height:auto !important}
-  #pScore{height:auto !important;overflow:visible !important}   /* abcjs fixes the height before the gaps are added */
+  #print{position:static;margin:0 auto}
 }
 </style>
 <link rel="stylesheet" href="/theme.css?v=4">
@@ -231,18 +232,18 @@ const PIANO = (function(){
     if(PRELUDE[b]){
       const [bs,tn,u1,u2,u3]=PRELUDE[b];
       for(const h of [0,2]){
-        lh.push({t:base+h, dur:2, m:[bs,tn], roll:true});
+        lh.push({t:base+h, dur:2, m:[bs,tn]});
         [u1,u2,u3,u1,u2,u3].forEach((u,i)=>rh.push({t:base+h+0.5+i*0.25, dur:0.25, m:[u]}));
       }
     } else if(b===38){
-      lh.push({t:base, dur:4, m:[36,48], roll:true});
+      lh.push({t:base, dur:4, m:[36,48]});
       RUN38.forEach((u,i)=>rh.push({t:base+0.5+i*0.25, dur:0.25, m:[u]}));
     } else if(b===39){
-      lh.push({t:base, dur:4, m:[36,47], roll:true});
+      lh.push({t:base, dur:4, m:[36,47]});
       RUN39.forEach((u,i)=>rh.push({t:base+0.5+i*0.25, dur:0.25, m:[u]}));
     } else if(b===40){
-      lh.push({t:base, dur:4, m:[36,43,48], roll:true});
-      rh.push({t:base, dur:4, m:[64,67,72], roll:true});
+      lh.push({t:base, dur:4, m:[36,43,48]});
+      rh.push({t:base, dur:4, m:[64,67,72]});
     }
   }
   return {rh, lh};
@@ -257,26 +258,45 @@ function abcNote(m, acc){
   return pre+name;
 }
 function pianoBars(){
-  const rh={}, lh={};
+  const rh={}, lh={}, ten={};   // ten: the left hand's upper voice (the tenor), on the same staff
   for(let b=1;b<=40;b++){
     const ra={}, la={};
+    ten[b]='x8';
     if(PRELUDE[b]){
       const [bs,tn,u1,u2,u3]=PRELUDE[b];
       const half=()=>'z '+[u1,u2,u3,u1,u2,u3].map(u=>abcNote(u,ra)+'/').join('');
-      const ch=()=>'['+abcNote(bs,la)+abcNote(tn,la)+']4';
-      rh[b]=half()+' '+half(); lh[b]=ch()+' '+ch();
+      // left hand as Bach wrote it, in two voices: the bass on the beat, the tenor a sixteenth later, held to the half bar
+      const B=abcNote(bs,la), T=abcNote(tn,{}), t='z/'+T+'3/2-'+T+'2';
+      rh[b]=half()+' '+half(); lh[b]=B+'4 '+B+'4'; ten[b]=t+' '+t;
     } else if(b===38){
       rh[b]='[K:clef=bass] z '+RUN38.map(u=>abcNote(u,ra)+'/').join('');
-      lh[b]='['+abcNote(36,la)+abcNote(48,la)+']8';
+      const T=abcNote(48,{}); lh[b]=abcNote(36,la)+'8'; ten[b]='z/'+T+'3/2-'+T+'2-'+T+'4';   // same two-voice pattern, held for the whole bar
     } else if(b===39){
       rh[b]='[K:clef=treble] z '+RUN39.map(u=>abcNote(u,ra)+'/').join('');
-      lh[b]='['+abcNote(36,la)+abcNote(47,la)+']8';
+      const T=abcNote(47,{}); lh[b]=abcNote(36,la)+'8'; ten[b]='z/'+T+'3/2-'+T+'2-'+T+'4';
     } else if(b===40){
       rh[b]='['+[64,67,72].map(u=>abcNote(u,ra)).join('')+']8';
       lh[b]='['+[36,43,48].map(u=>abcNote(u,la)).join('')+']8';
     }
   }
-  return {rh,lh};
+  return {rh,lh,ten};
+}
+// abcjs draws the tenor's sixteenth rests on top of the bass notes; lift each one just clear above its bass note
+function liftRests(visual){
+  (visual&&visual.lines||[]).forEach(l=>{
+    const st=l.staff&&l.staff[2]; if(!st||!st.voices[1]) return;
+    const bass=st.voices[0].filter(e=>e.el_type==='note'&&!e.rest);
+    const rests=st.voices[1].filter(e=>e.el_type==='note'&&e.rest&&e.rest.type!=='invisible');
+    rests.forEach((r,i)=>{
+      const b=bass[i], rs=r.abselem&&r.abselem.elemset, bs=b&&b.abselem&&b.abselem.elemset;
+      if(!rs||!bs) return;
+      const box=els=>els.filter(x=>x&&x.getBBox).map(x=>x.getBBox()).filter(q=>q.height>0);
+      const rb=box(rs), bb=box(bs); if(!rb.length||!bb.length) return;
+      const restBottom=Math.max(...rb.map(q=>q.y+q.height)), bassTop=Math.min(...bb.map(q=>q.y));
+      const dy=restBottom-bassTop+2;
+      if(dy>0) rs.forEach(x=>x&&x.setAttribute&&x.setAttribute('transform','translate(0,'+(-dy)+')'));
+    });
+  });
 }
 function buildAbc(lowVoice, withPiano){
   const clef = lowVoice ? 'treble-8' : 'treble';
@@ -286,15 +306,16 @@ function buildAbc(lowVoice, withPiano){
     return s;
   }
   const P=pianoBars();
-  let s=`X:1\nM:C\nL:1/8\n%%vocalfont EB Garamond 14\n%%staves 1 {2 3}\nV:1 clef=${clef}\nV:2 clef=treble\nV:3 clef=bass\nK:C\n`;
+  let s=`X:1\nM:C\nL:1/8\n%%vocalfont EB Garamond 14\n%%staves 1 {2 (3 4)}\nV:1 clef=${clef}\nV:2 clef=treble\nV:3 clef=bass stem=down\nV:4 clef=bass stem=up\nK:C\n`;
   VOCAL.forEach(([mus,ly,b0,b1],gi)=>{
     const last = gi===VOCAL.length-1;
     const end = last ? ' |]' : ' |';
-    const rhs=[], lhs=[];
-    for(let b=b0;b<=b1;b++){ rhs.push(P.rh[b]); lhs.push(P.lh[b]); }
+    const rhs=[], lhs=[], tns=[];
+    for(let b=b0;b<=b1;b++){ rhs.push(P.rh[b]); lhs.push(P.lh[b]); tns.push(P.ten[b]); }
     s+='[V:1] '+mus.replace('Z4 |','z8 | z8 | z8 | z8 |')+'\nw: '+ly+'\n';
     s+='[V:2] '+rhs.join(' | ')+end+'\n';
     s+='[V:3] '+lhs.join(' | ')+end+'\n';
+    s+='[V:4] '+tns.join(' | ')+end+'\n';
   });
   return s;
 }
@@ -371,12 +392,22 @@ function buildAbc(lowVoice, withPiano){
       paddingleft:0, paddingright:0, paddingtop:0, clickListener:onClick
     })[0];
     vEls=[]; rhEls=[]; lhEls=[]; lineOfV=[]; lineOfP=[]; lineOfL=[]; clickBeat=new Map(); psung=[]; pLine=-1;
+    if(piano) liftRests(visual);
+    const tenors=[];   // the left hand's second voice (the delayed tenor notes), in order
     visual.lines.forEach((l,li)=>{ if(!l.staff) return; l.staff.forEach((s,si)=>{ const vo=s.voices[0]; vo.forEach(e=>{
       if(e.el_type!=='note'||e.rest) return;
       if(si===0){ vEls.push(e); lineOfV.push(li); }
       else if(si===1){ rhEls.push(e); lineOfP.push(li); }
       else if(si===2){ lhEls.push(e); lineOfL.push(li); }
-    }); }); });
+    }); if(si===2 && s.voices[1]) s.voices[1].forEach(e=>{ if(e.el_type==='note'&&!e.rest) tenors.push(e); }); }); });
+    // each bass note lights up together with its tenor
+    let tn=0;
+    lhEls=lhEls.map((e,i)=>{
+      if(!PIANO.lh[i] || PIANO.lh[i].m.length!==2) return e;
+      const n = PIANO.lh[i].dur===2 ? 2 : 3;   // the tenor is written as 2 tied notes per half bar, 3 in a whole bar
+      const parts=[e, ...tenors.slice(tn, tn+n)]; tn+=n;
+      return {startChar:e.startChar, abselem:{elemset:parts.flatMap(x=>x&&x.abselem&&x.abselem.elemset ? x.abselem.elemset : [])}};
+    });
     vEls.forEach((e,i)=>{ if(melody[i]) clickBeat.set(e.startChar, melody[i].start); });
     rhEls.forEach((e,i)=>{ if(PIANO.rh[i]) clickBeat.set(e.startChar, PIANO.rh[i].t); });
     lhEls.forEach((e,i)=>{ if(PIANO.lh[i]) clickBeat.set(e.startChar, PIANO.lh[i].t); });
@@ -475,10 +506,10 @@ function buildAbc(lowVoice, withPiano){
     const ev=[], t=semis(), wantPiano=true, wantMelody=true;
     if(wantPiano){
       PIANO.lh.forEach(n=>{
-        if(n.t>=from && n.t<to){ n.m.forEach((m,k)=>ev.push({t:n.t+(n.m.length>2?k*0.04:k*0.25), kind:'p', m:m+t, hold:n.dur-(n.m.length>2?0:k*0.25), v:k===0?0.085:0.07})); }
+        if(n.t>=from && n.t<to){ n.m.forEach((m,k)=>ev.push({t:n.t+(n.m.length===2?k*0.25:0), kind:'p', m:m+t, hold:n.dur-(n.m.length===2?k*0.25:0), v:k===0?0.085:0.07})); }
         else if(n.t<from && n.t+n.dur>from){ n.m.forEach((m,k)=>ev.push({t:from, kind:'p', m:m+t, hold:n.t+n.dur-from, v:0.07})); }
       });
-      PIANO.rh.forEach(n=>{ if(n.t>=from && n.t<to) n.m.forEach((m,k)=>ev.push({t:n.t+k*0.04, kind:'p', m:m+t, hold:n.dur, v:n.m.length>1?0.06:0.06})); });
+      PIANO.rh.forEach(n=>{ if(n.t>=from && n.t<to) n.m.forEach((m,k)=>ev.push({t:n.t, kind:'p', m:m+t, hold:n.dur, v:n.m.length>1?0.06:0.06})); });
     }
     if(wantMelody){
       melody.forEach((n,i)=>{
@@ -632,14 +663,44 @@ function buildAbc(lowVoice, withPiano){
   tempo.addEventListener('input',()=>{ tempoVal.textContent=tempo.value; });
 
   // ---- printing: the score in the chosen key and voice, laid out for an A4 page ----
+  // A4 printing. The page tries each layout in turn and keeps the first where no page is left holding
+  // only the last line of music; failing that, the one whose last page holds the most lines.
+  const MM=96/25.4, PAGE_H=(297-14-12)*MM*0.97;   // A4 minus the @page margins, with a little slack
+  function printPages(){   // how the browser will split the lines across pages (lines never break inside)
+    const sc=$('pScore'), pages=[0];
+    let y=sc.getBoundingClientRect().top-$('print').getBoundingClientRect().top;
+    [...sc.children].forEach(d=>{
+      const cs=getComputedStyle(d), h=d.getBoundingClientRect().height+parseFloat(cs.marginTop)+parseFloat(cs.marginBottom);
+      if(y+h>PAGE_H && pages[pages.length-1]>0){ pages.push(0); y=0; }
+      y+=h; pages[pages.length-1]++;
+    });
+    return pages;
+  }
+  function layoutPrint(abc, base, tries, after){
+    const draw=t=>{
+      const vis=ABCJS.renderAbc('pScore', abc, Object.assign({paddingleft:0, paddingright:0, paddingtop:0, paddingbottom:0, oneSvgPerLine:true, foregroundColor:'#1E2328'}, base, t.opts))[0];
+      [...$('pScore').children].forEach(d=>{ d.style.marginTop=t.top||'0'; d.style.marginBottom=t.bottom||'0'; });
+      if(after) after(vis);
+      const p=printPages(); return p.length===1 ? Infinity : p[p.length-1];
+    };
+    let best=null;
+    for(const t of tries){ const last=draw(t); if(last>=2) return; if(!best||last>best.last) best={t,last}; }
+    draw(best.t);
+  }
   function printScore(withPiano){
     const low = voiceSel.value==='low', k=semis();
     const key=(KEYS.find(x=>x[0]===k)||KEYS[10])[1].replace('♭','-flat').replace('♯','-sharp');
     $('pSub').textContent=(low?'Lower voice':'Higher voice')+(withPiano?' and piano':'')+', in '+key+(withPiano?' · piano: Bach’s Prelude in C':'');
-    ABCJS.renderAbc('pScore', buildAbc(low, withPiano), {paddingleft:0, paddingright:0, paddingtop:0, paddingbottom:0, visualTranspose:k, oneSvgPerLine:true, foregroundColor:'#1E2328',
-      staffwidth: withPiano ? 900 : 670,   // drawn at this width, then fitted to the 190mm A4 column
-      wrap: withPiano ? {minSpacing:1.2, maxSpacing:2.6, preferredMeasuresPerLine:3} : {minSpacing:1.4, maxSpacing:2.6, preferredMeasuresPerLine:4}});
-    $('pScore').querySelectorAll('svg').forEach(svg=>{ const box=svg.parentElement.style; if(withPiano) box.marginBottom='3mm'; else box.marginTop='14mm'; });   // each line sits in its own box; voice only leaves room to write above every staff
+    // drawn at staffwidth, then fitted to the 190mm A4 column; voice only leaves room to write above every staff
+    const wrap=(n,min)=>({wrap:{minSpacing:min, maxSpacing:2.6, preferredMeasuresPerLine:n}});
+    if(withPiano) layoutPrint(buildAbc(low,true), {visualTranspose:k}, [
+      {opts:{staffwidth:900, ...wrap(3,1.2)}, bottom:'3mm'}, {opts:{staffwidth:900, ...wrap(3,1.2)}, bottom:'1mm'},
+      {opts:{staffwidth:1000, ...wrap(4,1.2)}, bottom:'3mm'}, {opts:{staffwidth:1000, ...wrap(4,1.2)}, bottom:'1mm'},
+      {opts:{staffwidth:820, ...wrap(2,1.2)}, bottom:'3mm'}], liftRests);
+    else layoutPrint(buildAbc(low,false), {visualTranspose:k}, [
+      {opts:{staffwidth:670, ...wrap(4,1.4)}, top:'14mm'}, {opts:{staffwidth:670, ...wrap(4,1.4)}, top:'11mm'},
+      {opts:{staffwidth:740, ...wrap(5,1.4)}, top:'14mm'}, {opts:{staffwidth:740, ...wrap(5,1.4)}, top:'11mm'},
+      {opts:{staffwidth:670, ...wrap(4,1.4)}, top:'18mm'}]);
     window.print();
   }
   $('printVoice').addEventListener('click',()=>printScore(false));

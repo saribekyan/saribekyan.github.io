@@ -90,19 +90,20 @@ section.notes p{margin:0 0 12px}
 footer{color:var(--muted);font-size:0.85rem;padding:10px 0 40px;max-width:66ch}
 footer a{color:var(--accent)}
 .print-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:14px 2px 0;color:var(--muted);font-size:0.95rem}
-#print{position:absolute;left:-10000px;top:0;width:680px}   /* off-screen but laid out, so the score can be measured */
+/* the print copy: kept off-screen but fully laid out (same styles as on paper), so its page breaks can be measured */
+#print{position:absolute;left:-10000px;top:0;width:190mm;padding-top:10mm;font-family:"EB Garamond",Georgia,serif;color:#1E2328;background:#fff}
+#print h1{font-weight:500;font-size:26pt;margin:0;text-align:center}
+#print .p-sub{text-align:center;font-style:italic;color:#555;margin:2px 0 4px;font-size:11pt}
+#print .p-credit{text-align:center;color:#666;font-size:9pt;margin:0 0 10px}
+#print svg{display:block;width:100% !important;height:auto !important}
+#pScore>div{break-inside:avoid;height:auto !important}
+#pScore{height:auto !important;overflow:visible !important}   /* abcjs fixes the heights before the svgs are scaled and the gaps added */
 @media print{
   @page{size:A4;margin:14mm 10mm 12mm}
   html,body{background:#fff !important;color:#1E2328 !important;margin:0 !important;padding:0 !important;width:auto !important}
   :root{padding:0 !important}
   body>*:not(#print){display:none !important}
-  #print{position:static;width:190mm;margin:0 auto;padding-top:10mm;display:block;font-family:"EB Garamond",Georgia,serif;color:#1E2328}
-  #print h1{font-weight:500;font-size:26pt;margin:0;text-align:center}
-  #print .p-sub{text-align:center;font-style:italic;color:#555;margin:2px 0 4px;font-size:11pt}
-  #print .p-credit{text-align:center;color:#666;font-size:9pt;margin:0 0 10px}
-  #print svg{display:block;width:100% !important;height:auto !important}
-  #pScore>div{break-inside:avoid;height:auto !important}
-  #pScore{height:auto !important;overflow:visible !important}   /* abcjs fixes the height before the gaps are added */
+  #print{position:static;margin:0 auto}
 }
 @media (max-width:600px){
   body{font-size:18px}
@@ -607,14 +608,40 @@ w: Glo-_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
 G>F E/F/G/E/ | F>E D D | E G G F | G2 G2 :|
 w: _ _ _ _ _ _ ri-_ a, Ho-san-na in ex-cel-sis!
 `;
+  // A4 printing. The page tries each layout in turn and keeps the first where no page is left holding
+  // only the last line of music; failing that, the one whose last page holds the most lines.
+  const MM=96/25.4, PAGE_H=(297-14-12)*MM*0.97;   // A4 minus the @page margins, with a little slack
+  function printPages(){   // how the browser will split the lines across pages (lines never break inside)
+    const sc=$('pScore'), pages=[0];
+    let y=sc.getBoundingClientRect().top-$('print').getBoundingClientRect().top;
+    [...sc.children].forEach(d=>{
+      const cs=getComputedStyle(d), h=d.getBoundingClientRect().height+parseFloat(cs.marginTop)+parseFloat(cs.marginBottom);
+      if(y+h>PAGE_H && pages[pages.length-1]>0){ pages.push(0); y=0; }
+      y+=h; pages[pages.length-1]++;
+    });
+    return pages;
+  }
+  function layoutPrint(abc, base, tries, after){
+    const draw=t=>{
+      const vis=ABCJS.renderAbc('pScore', abc, Object.assign({paddingleft:0, paddingright:0, paddingtop:0, paddingbottom:0, oneSvgPerLine:true, foregroundColor:'#1E2328'}, base, t.opts))[0];
+      [...$('pScore').children].forEach(d=>{ d.style.marginTop=t.top||'0'; d.style.marginBottom=t.bottom||'0'; });
+      if(after) after(vis);
+      const p=printPages(); return p.length===1 ? Infinity : p[p.length-1];
+    };
+    let best=null;
+    for(const t of tries){ const last=draw(t); if(last>=2) return; if(!best||last>best.last) best={t,last}; }
+    draw(best.t);
+  }
   function printScore(withPiano){
     const clef = voiceSel.value==='low' ? 'clef=treble-8' : '';
     const k=parseInt(keySel.value,10), key=(KEYS.find(x=>x[0]===k)||KEYS[6])[1].replace('♭','-flat').replace('♯','-sharp');
     $('pSub').textContent=(voiceSel.value==='low'?'Lower voice':'Higher voice')+(withPiano?' and piano':'')+', in '+key+(withPiano?' · piano: Charles Wood’s harmony':'');
     const abc = withPiano ? tuneFor(clef,true).replace('EB Garamond 15','EB Garamond 13') : PRINT_VOICE(clef);
-    ABCJS.renderAbc('pScore', abc, Object.assign({paddingleft:0, paddingright:0, paddingtop:0, paddingbottom:0, visualTranspose:k, oneSvgPerLine:true, foregroundColor:'#1E2328'},
-      {staffwidth: withPiano ? 1010 : 670}));   // drawn at this width, then fitted to the 190mm A4 column
-    $('pScore').querySelectorAll('svg').forEach(svg=>{ const box=svg.parentElement.style; if(withPiano) box.marginBottom='3mm'; else box.marginTop='14mm'; });   // each line sits in its own box; voice only leaves room to write above every staff
+    // drawn at staffwidth, then fitted to the 190mm A4 column; voice only leaves room to write above every staff
+    if(withPiano) layoutPrint(abc, {visualTranspose:k}, [
+      {opts:{staffwidth:1010}, bottom:'3mm'}, {opts:{staffwidth:1010}, bottom:'1mm'}, {opts:{staffwidth:1100}, bottom:'1mm'}]);
+    else layoutPrint(abc, {visualTranspose:k}, [
+      {opts:{staffwidth:670}, top:'14mm'}, {opts:{staffwidth:670}, top:'11mm'}, {opts:{staffwidth:740}, top:'11mm'}, {opts:{staffwidth:670}, top:'18mm'}]);
     window.print();
   }
   $('printVoice').addEventListener('click',()=>printScore(false));
