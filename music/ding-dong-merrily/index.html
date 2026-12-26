@@ -96,7 +96,10 @@ footer a{color:var(--accent)}
 #print .p-sub{text-align:center;font-style:italic;color:#555;margin:2px 0 4px;font-size:11pt}
 #print .p-credit{text-align:center;color:#666;font-size:9pt;margin:0 0 10px}
 #print svg{display:block;width:100% !important;height:auto !important}
-#pScore>div{break-inside:avoid;height:auto !important}
+#pScore>div:not(.p-page),.p-page>div{break-inside:avoid;height:auto !important}
+.p-page{position:relative;display:flow-root;overflow:hidden}
+.p-page:not(:last-child){break-after:page}
+.p-num{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:10pt;color:#666}
 #pScore{height:auto !important;overflow:visible !important}   /* abcjs fixes the heights before the svgs are scaled and the gaps added */
 @media print{
   @page{size:A4;margin:14mm 10mm 12mm}
@@ -629,8 +632,20 @@ w: _ _ _ _ _ _ ri-_ a, Ho-san-na in ex-cel-sis!
       const p=printPages(); return p.length===1 ? Infinity : p[p.length-1];
     };
     let best=null;
-    for(const t of tries){ const last=draw(t); if(last>=2) return; if(!best||last>best.last) best={t,last}; }
-    draw(best.t);
+    for(const t of tries){ const last=draw(t); if(last>=2) return numberPages(); if(!best||last>best.last) best={t,last}; }
+    draw(best.t); numberPages();
+  }
+  function numberPages(){   // puts the lines into A4-high pages, numbered at the bottom
+    const sc=$('pScore'), pages=printPages(); if(pages.length<2) return;
+    const FULL=(297-14-12-1)*MM, first=sc.getBoundingClientRect().top-$('print').getBoundingClientRect().top;
+    const lines=[...sc.children]; sc.innerHTML='';
+    pages.forEach((n,i)=>{
+      const pg=document.createElement('div'); pg.className='p-page';
+      pg.style.setProperty('height',(i?FULL:FULL-first)+'px','important');
+      lines.splice(0,n).forEach(d=>pg.appendChild(d));
+      const num=document.createElement('div'); num.className='p-num'; num.textContent=(i+1)+' / '+pages.length;
+      pg.appendChild(num); sc.appendChild(pg);
+    });
   }
   function printScore(withPiano){
     const clef = voiceSel.value==='low' ? 'clef=treble-8' : '';
